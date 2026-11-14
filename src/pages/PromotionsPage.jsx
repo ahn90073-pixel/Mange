@@ -85,13 +85,13 @@ function MediaPreview({ promotion, className = '' }) {
   return <img className={`h-full w-full object-cover ${className}`} src={source} alt={promotion.title || 'وسائط البنر'} />
 }
 
-function PromotionForm({ promotion, editing, mediaFile, existingMedia, onChange, onMediaChange, onSubmit, onCancel, saving }) {
-  const mediaPreviewUrl = useMemo(() => (mediaFile ? URL.createObjectURL(mediaFile) : ''), [mediaFile])
+function PromotionForm({ promotion, editing, mediaFiles, existingMedia, onChange, onMediaChange, onRemoveMedia, onSubmit, onCancel, saving }) {
+  const mediaPreviewUrls = useMemo(() => mediaFiles.map((file) => URL.createObjectURL(file)), [mediaFiles])
   useEffect(() => () => {
-    if (mediaPreviewUrl) URL.revokeObjectURL(mediaPreviewUrl)
-  }, [mediaPreviewUrl])
-  const previewPromotion = mediaFile
-    ? { ...promotion, mediaUrl: mediaPreviewUrl, mediaKey: '', mediaType: mediaFile.type }
+    mediaPreviewUrls.forEach((url) => URL.revokeObjectURL(url))
+  }, [mediaPreviewUrls])
+  const previewPromotion = mediaFiles.length
+    ? { ...promotion, mediaUrl: mediaPreviewUrls[0], mediaKey: '', mediaType: mediaFiles[0].type }
     : { ...promotion, ...existingMedia }
 
   return (
@@ -109,11 +109,9 @@ function PromotionForm({ promotion, editing, mediaFile, existingMedia, onChange,
       </div>
 
       <div className="rounded-2xl border border-neutral-200 bg-neutral-50 p-4">
-        <div className="mb-3 flex items-center justify-between gap-3"><div><p className="text-sm font-semibold text-neutral-800">صورة أو فيديو البنر</p><p className="mt-1 text-xs text-neutral-500">يمكنك رفع صورة أو فيديو، وسيبقى الملف الحالي محفوظًا عند التعديل دون رفع ملف جديد.</p></div><Upload size={19} className="text-primary-600" /></div>
-        <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_180px] sm:items-center">
-          <label className="flex min-h-28 cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-neutral-300 bg-white px-4 py-5 text-center transition-colors hover:border-primary-400 hover:bg-primary-50/30"><input className="sr-only" type="file" accept={MEDIA_ACCEPT} onChange={onMediaChange} /><Upload size={22} className="mb-2 text-primary-600" /><span className="text-sm font-semibold text-neutral-700">اختر صورة أو فيديو</span><span className="mt-1 text-xs text-neutral-500">{mediaFile ? mediaFile.name : existingMedia.mediaUrl ? 'الملف الحالي محفوظ' : 'لم يتم اختيار ملف'}</span><span className="mt-1 text-[11px] text-neutral-400">JPEG أو PNG أو WEBP أو MP4 أو WEBM — حتى 30MB</span></label>
-          <div className="h-28 overflow-hidden rounded-xl border border-neutral-200 bg-white"><MediaPreview promotion={previewPromotion} className="min-h-28" /></div>
-        </div>
+        <div className="mb-3 flex items-center justify-between gap-3"><div><p className="text-sm font-semibold text-neutral-800">صور أو فيديوهات البنر</p><p className="mt-1 text-xs leading-5 text-neutral-500">اختر عدة ملفات؛ سينشئ التطبيق إعلانًا لكل ملف بنفس بيانات الحملة، وتظهر الإعلانات بالتتابع تلقائيًا. عند التعديل سيستبدل أول ملف الإعلان الحالي ويضيف بقية الملفات كإعلانات جديدة.</p></div><Upload size={19} className="shrink-0 text-primary-600" /></div>
+        <label className="flex min-h-28 cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-neutral-300 bg-white px-4 py-5 text-center transition-colors hover:border-primary-400 hover:bg-primary-50/30"><input className="sr-only" type="file" accept={MEDIA_ACCEPT} multiple onChange={onMediaChange} /><Upload size={22} className="mb-2 text-primary-600" /><span className="text-sm font-semibold text-neutral-700">اختر صورة أو فيديو واحدًا أو أكثر</span><span className="mt-1 text-xs text-neutral-500">{mediaFiles.length ? `تم اختيار ${mediaFiles.length} ملف` : existingMedia.mediaUrl ? 'الملف الحالي محفوظ؛ اختيار ملفات جديدة يستبدله ويضيف البقية كإعلانات' : 'لم يتم اختيار ملفات'}</span><span className="mt-1 text-[11px] text-neutral-400">JPEG أو PNG أو WEBP أو MP4 أو WEBM — حتى 30MB لكل ملف</span></label>
+        {mediaFiles.length > 0 ? <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">{mediaFiles.map((file, index) => <div key={`${file.name}-${file.lastModified}-${index}`} className="relative overflow-hidden rounded-xl border border-neutral-200 bg-white"><div className="h-24"><MediaPreview promotion={{ ...promotion, mediaUrl: mediaPreviewUrls[index], mediaKey: '', mediaType: file.type }} /></div><p className="truncate px-2 py-2 text-xs text-neutral-600" title={file.name}>{index + 1}. {file.name}</p><button type="button" onClick={() => onRemoveMedia(index)} aria-label={`إزالة ${file.name}`} className="absolute left-2 top-2 flex h-7 w-7 items-center justify-center rounded-full bg-white/95 text-rose-700 shadow"><X size={15} /></button></div>)}</div> : existingMedia.mediaUrl && <div className="mt-4 h-36 overflow-hidden rounded-xl border border-neutral-200 bg-white"><MediaPreview promotion={previewPromotion} /></div>}
       </div>
 
       <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-neutral-200 bg-white px-4 py-3"><input className="h-4 w-4 accent-primary-600" type="checkbox" checked={Boolean(promotion.isActive)} onChange={(event) => onChange('isActive', event.target.checked)} /><span><span className="block text-sm font-semibold text-neutral-800">تفعيل البنر</span><span className="text-xs text-neutral-500">سيظهر البنر للعملاء عندما يكون نشطًا وضمن فترة العرض.</span></span></label>
@@ -134,7 +132,7 @@ export default function PromotionsPage() {
   const [editingId, setEditingId] = useState('')
   const [form, setForm] = useState(emptyPromotion)
   const [existingMedia, setExistingMedia] = useState({ mediaUrl: '', mediaKey: '', mediaType: '' })
-  const [mediaFile, setMediaFile] = useState(null)
+  const [mediaFiles, setMediaFiles] = useState([])
   const [saving, setSaving] = useState(false)
   const [deletingId, setDeletingId] = useState('')
 
@@ -165,7 +163,7 @@ export default function PromotionsPage() {
     setEditingId('')
     setForm(emptyPromotion)
     setExistingMedia({ mediaUrl: '', mediaKey: '', mediaType: '' })
-    setMediaFile(null)
+    setMediaFiles([])
     setSuccessMessage('')
     setWarningMessage('')
     setEditorOpen(true)
@@ -175,7 +173,7 @@ export default function PromotionsPage() {
     setEditingId(promotion.id)
     setForm({ ...emptyPromotion, ...promotion, sortOrder: Number(promotion.sortOrder || 0), startsAt: dateInputValue(promotion.startsAt), endsAt: dateInputValue(promotion.endsAt) })
     setExistingMedia({ mediaUrl: promotion.mediaUrl || '', mediaKey: promotion.mediaKey || '', mediaType: promotion.mediaType || '' })
-    setMediaFile(null)
+    setMediaFiles([])
     setSuccessMessage('')
     setWarningMessage('')
     setEditorOpen(true)
@@ -184,27 +182,29 @@ export default function PromotionsPage() {
   const closeEditor = () => {
     if (saving) return
     setEditorOpen(false)
-    setMediaFile(null)
+    setMediaFiles([])
   }
 
   const updateField = (field, value) => setForm((current) => ({ ...current, [field]: value }))
 
   const handleMediaChange = (event) => {
-    const file = event.target.files?.[0]
-    if (!file) return
-    if (!ACCEPTED_MEDIA_TYPES.has(file.type)) {
-      showToast('error', 'اختر JPEG أو PNG أو WEBP أو MP4 أو WEBM فقط.')
-      event.target.value = ''
-      return
-    }
-    if (file.size > MAX_MEDIA_SIZE) {
-      showToast('error', 'حجم الملف يتجاوز الحد المسموح وهو 30MB.')
-      event.target.value = ''
-      return
-    }
-    setMediaFile(file)
+    const selected = Array.from(event.target.files || [])
     event.target.value = ''
+    if (!selected.length) return
+    const invalidType = selected.find((file) => !ACCEPTED_MEDIA_TYPES.has(file.type))
+    if (invalidType) {
+      showToast('error', `نوع الملف غير مدعوم: ${invalidType.name}. اختر JPEG أو PNG أو WEBP أو MP4 أو WEBM.`)
+      return
+    }
+    const oversized = selected.find((file) => file.size > MAX_MEDIA_SIZE)
+    if (oversized) {
+      showToast('error', `حجم الملف ${oversized.name} يتجاوز الحد المسموح وهو 30MB.`)
+      return
+    }
+    setMediaFiles((current) => [...current, ...selected])
   }
+
+  const removeSelectedMedia = (index) => setMediaFiles((current) => current.filter((_, fileIndex) => fileIndex !== index))
 
   const submit = async (event) => {
     event.preventDefault()
@@ -215,36 +215,52 @@ export default function PromotionsPage() {
     setSaving(true)
     setSuccessMessage('')
     setWarningMessage('')
+    const uploadedMedia = []
+    const linkedUploads = new Set()
+    let cleanupWarning = ''
     try {
       const oldMedia = { ...existingMedia }
-      const uploadedMedia = mediaFile ? await adminApi.uploadPromotionMedia(mediaFile) : null
-      const payload = {
+      for (const file of mediaFiles) uploadedMedia.push(await adminApi.uploadPromotionMedia(file))
+
+      const sharedPayload = {
         title: form.title.trim(),
         subtitle: form.subtitle.trim(),
         description: form.description.trim(),
         ctaLabel: form.ctaLabel.trim(),
         targetUrl: form.targetUrl.trim(),
-        mediaUrl: uploadedMedia?.mediaUrl || oldMedia.mediaUrl || form.mediaUrl || '',
-        mediaKey: uploadedMedia?.mediaKey || oldMedia.mediaKey || form.mediaKey || '',
-        mediaType: uploadedMedia?.mediaType || oldMedia.mediaType || form.mediaType || '',
         theme: form.theme,
         isActive: Boolean(form.isActive),
-        sortOrder: Number(form.sortOrder || 0),
         startsAt: apiDateValue(form.startsAt),
         endsAt: apiDateValue(form.endsAt),
       }
-      if (editingId) await adminApi.updatePromotion(editingId, payload)
-      else await adminApi.createPromotion(payload)
 
-      let cleanupWarning = ''
-      if (editingId && mediaFile && isCloudinaryPublicId(oldMedia.mediaKey)) {
-        try {
-          await adminApi.deletePromotionMedia(oldMedia.mediaKey, oldMedia.mediaType)
-        } catch {
-          cleanupWarning = 'تم حفظ التعديلات، لكن تعذر حذف الوسيط القديم من Cloudinary.'
+      const entries = mediaFiles.length ? uploadedMedia : [null]
+      for (let index = 0; index < entries.length; index += 1) {
+        const media = entries[index]
+        const payload = {
+          ...sharedPayload,
+          mediaUrl: media?.mediaUrl || oldMedia.mediaUrl || form.mediaUrl || '',
+          mediaKey: media?.mediaKey || oldMedia.mediaKey || form.mediaKey || '',
+          mediaType: media?.mediaType || oldMedia.mediaType || form.mediaType || '',
+          sortOrder: Number(form.sortOrder || 0) + index,
+        }
+        if (editingId && index === 0) await adminApi.updatePromotion(editingId, payload)
+        else await adminApi.createPromotion(payload)
+        if (media) linkedUploads.add(index)
+
+        if (editingId && index === 0 && media && isCloudinaryPublicId(oldMedia.mediaKey)) {
+          try {
+            await adminApi.deletePromotionMedia(oldMedia.mediaKey, oldMedia.mediaType)
+          } catch {
+            cleanupWarning = 'تم حفظ التعديلات، لكن تعذر حذف الوسيط القديم من Cloudinary.'
+          }
         }
       }
-      const message = editingId ? 'تم حفظ تعديلات البنر بنجاح.' : 'تم إنشاء البنر بنجاح.'
+
+      const count = entries.length
+      const message = editingId
+        ? count > 1 ? `تم تحديث البنر وإضافة ${count - 1} إعلان جديد.` : 'تم حفظ تعديلات البنر بنجاح.'
+        : count > 1 ? `تم إنشاء ${count} إعلانات وستظهر بالتتابع تلقائيًا.` : 'تم إنشاء البنر بنجاح.'
       setSuccessMessage(message)
       showToast('success', message)
       if (cleanupWarning) {
@@ -252,10 +268,19 @@ export default function PromotionsPage() {
         showToast('warning', cleanupWarning)
       }
       setEditorOpen(false)
-      setMediaFile(null)
+      setMediaFiles([])
       await loadPromotions()
     } catch (error) {
-      showToast('error', error.message || 'تعذر حفظ البنر.')
+      await Promise.all(uploadedMedia.map(async (media, index) => {
+        if (linkedUploads.has(index) || !isCloudinaryPublicId(media.mediaKey)) return
+        try {
+          await adminApi.deletePromotionMedia(media.mediaKey, media.mediaType)
+        } catch {
+          cleanupWarning = 'تعذر حذف بعض الملفات التي لم يكتمل حفظها من Cloudinary.'
+        }
+      }))
+      if (cleanupWarning) showToast('warning', cleanupWarning)
+      showToast('error', error.message || 'تعذر حفظ البنرات.')
     } finally {
       setSaving(false)
     }
@@ -296,7 +321,7 @@ export default function PromotionsPage() {
 
       {loading ? <div className="card flex items-center justify-center gap-3 py-16 text-sm text-neutral-500"><LoaderCircle size={22} className="animate-spin text-primary-600" />جارٍ تحميل البنرات...</div> : sortedPromotions.length === 0 ? <section className="card flex flex-col items-center justify-center px-6 py-16 text-center"><div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-primary-50 text-primary-600"><Megaphone size={27} /></div><h3 className="font-bold text-neutral-900">لا توجد بنرات حتى الآن</h3><p className="mt-2 max-w-md text-sm text-neutral-500">أنشئ أول بنر ترويجي لإبرازه في واجهة المنصة.</p><button type="button" onClick={openCreate} className="btn-primary mt-5"><Plus size={16} />إنشاء أول بنر</button></section> : <section className="grid gap-5 xl:grid-cols-2">{sortedPromotions.map((promotion) => { const theme = themeMeta(promotion.theme); const video = isVideoMedia(promotion.mediaType, mediaSource(promotion)); return <article key={promotion.id} className="card overflow-hidden"><div className="relative h-44 bg-neutral-100"><MediaPreview promotion={promotion} className="min-h-44" /><div className="absolute inset-x-0 top-0 flex items-start justify-between gap-3 bg-gradient-to-b from-black/45 to-transparent p-4"><span className={`rounded-full border px-2.5 py-1 text-xs font-semibold ${promotion.isActive ? 'border-emerald-100 bg-emerald-50 text-emerald-700' : 'border-neutral-200 bg-white/90 text-neutral-600'}`}>{promotion.isActive ? 'نشط' : 'متوقف'}</span><span className="rounded-full bg-white/90 px-2.5 py-1 text-xs font-semibold text-neutral-700">ترتيب {promotion.sortOrder ?? 0}</span></div></div><div className="space-y-4 p-5"><div><div className="flex items-start justify-between gap-3"><h3 className="line-clamp-2 font-bold text-neutral-900">{promotion.title || 'بدون عنوان'}</h3><span className={`shrink-0 rounded-full border px-2.5 py-1 text-xs ${theme.badge}`}>{theme.label}</span></div>{promotion.subtitle && <p className="mt-1 text-sm font-medium text-neutral-600">{promotion.subtitle}</p>}{promotion.description && <p className="mt-2 line-clamp-2 text-sm leading-6 text-neutral-500">{promotion.description}</p>}</div><div className="flex flex-wrap items-center gap-2 text-xs text-neutral-500"><span className="inline-flex items-center gap-1 rounded-lg bg-neutral-50 px-2.5 py-1.5">{video ? <Video size={14} /> : <ImageIcon size={14} />}{video ? 'فيديو' : mediaSource(promotion) ? 'صورة' : 'بدون وسائط'}</span>{promotion.startsAt && <span className="inline-flex items-center gap-1 rounded-lg bg-neutral-50 px-2.5 py-1.5"><CalendarDays size={14} />من {new Intl.DateTimeFormat('ar-EG', { dateStyle: 'short' }).format(new Date(promotion.startsAt))}</span>}{promotion.endsAt && <span className="inline-flex items-center gap-1 rounded-lg bg-neutral-50 px-2.5 py-1.5"><CalendarDays size={14} />إلى {new Intl.DateTimeFormat('ar-EG', { dateStyle: 'short' }).format(new Date(promotion.endsAt))}</span>}</div><div className="flex flex-wrap justify-end gap-2 border-t border-neutral-100 pt-4"><button type="button" onClick={() => openEdit(promotion)} className="btn-secondary"><Edit3 size={15} />تعديل</button><button type="button" onClick={() => void removePromotion(promotion)} disabled={deletingId === promotion.id} className="btn-secondary text-rose-700 hover:bg-rose-50">{deletingId === promotion.id ? <LoaderCircle size={15} className="animate-spin" /> : <Trash2 size={15} />}حذف</button></div></div></article> })}</section>}
 
-      <Modal open={editorOpen} onClose={closeEditor} title={editingId ? 'تعديل البنر الترويجي' : 'إنشاء بنر ترويجي جديد'} maxWidth="max-w-3xl"><PromotionForm promotion={form} editing={Boolean(editingId)} mediaFile={mediaFile} existingMedia={existingMedia} onChange={updateField} onMediaChange={handleMediaChange} onSubmit={submit} onCancel={closeEditor} saving={saving} /></Modal>
+      <Modal open={editorOpen} onClose={closeEditor} title={editingId ? 'تعديل البنر الترويجي' : 'إنشاء بنر ترويجي جديد'} maxWidth="max-w-3xl"><PromotionForm promotion={form} editing={Boolean(editingId)} mediaFiles={mediaFiles} existingMedia={existingMedia} onChange={updateField} onMediaChange={handleMediaChange} onRemoveMedia={removeSelectedMedia} onSubmit={submit} onCancel={closeEditor} saving={saving} /></Modal>
     </div>
   )
 }
