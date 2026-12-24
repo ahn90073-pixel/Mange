@@ -4,7 +4,6 @@ import { cacheAdminDocument, readCachedAdminDocument } from '../lib/adminDocumen
 
 const DEFAULT_API_BASE = 'https://mangerbackend.ahn90073.workers.dev/api/admin'
 const API_BASE = (import.meta.env.VITE_ADMIN_API_BASE_URL || DEFAULT_API_BASE).replace(/\/+$/, '')
-const STOREFRONT_API_BASE = 'https://tagerbackend.ahn90073.workers.dev/api/storefront'
 const TOKEN_KEY = 'mange-admin-session-token'
 
 const localizedErrors = {
@@ -121,41 +120,8 @@ async function request(path, { method = 'GET', body, auth = true } = {}) {
   }
 }
 
-async function storefrontRequest(path, { method = 'GET', body } = {}) {
-  const controller = new AbortController()
-  const timeout = window.setTimeout(() => controller.abort(), 25000)
-  const headers = { Accept: 'application/json' }
-  if (body !== undefined) headers['Content-Type'] = 'application/json'
-  const token = getSessionToken()
-  if (token) headers.Authorization = `Bearer ${token}`
-
-  try {
-    const response = await fetch(`${STOREFRONT_API_BASE}${path}`, {
-      method,
-      headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
-      signal: controller.signal,
-    })
-    const payload = await response.json().catch(() => null)
-    if (!response.ok || payload?.success === false) {
-      if (response.status === 401 && token) {
-        setSessionToken('')
-        window.dispatchEvent(new Event('mange:auth-expired'))
-      }
-      throw new ApiError(apiMessage(payload, response.status), response.status)
-    }
-    return payload?.data ?? payload
-  } catch (error) {
-    if (error instanceof ApiError) throw error
-    if (error?.name === 'AbortError') throw new ApiError('انتهت مهلة الاتصال بخادم الوسائط. حاول مرة أخرى.')
-    throw new ApiError('تعذر الاتصال بخادم الوسائط. تحقق من الإنترنت وإعدادات CORS.')
-  } finally {
-    window.clearTimeout(timeout)
-  }
-}
-
-async function uploadPromotionMedia(file) {
-  const signature = await storefrontRequest('/admin/promotions/upload-signature', {
+async function uploadPromotionMedia(file, signaturePath = '/promotions/upload-signature') {
+  const signature = await request(signaturePath, {
     method: 'POST',
     body: { contentType: file.type },
   })
@@ -210,13 +176,47 @@ async function uploadPromotionMedia(file) {
   }
 }
 
+function readFileAsDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result || ''))
+    reader.onerror = () => reject(new ApiError('تعذر قراءة ملف الصورة.'))
+    reader.readAsDataURL(file)
+  })
+}
+
+// Temporary path while the store's Cloudinary keys are missing: the Worker
+// stores the image in KV and hands back a public URL.
+async function uploadCatalogImageToWorker(file) {
+  if (!file || !/^image\/(jpeg|png|webp)$/.test(file.type || '')) {
+    throw new ApiError('اختر صورة بصيغة JPG أو PNG أو WebP.')
+  }
+  if (file.size > 5 * 1024 * 1024) {
+    throw new ApiError('حجم الصورة يجب أن يكون أقل من 5 ميجابايت.')
+  }
+  const dataUrl = await readFileAsDataUrl(file)
+  const result = await request('/catalog/upload-image', { method: 'POST', body: { dataUrl, name: file.name } })
+  if (!result?.url) throw new ApiError('استجابة رفع الصورة غير مكتملة.')
+  return { mediaUrl: result.url, mediaKey: result.publicId || result.url, mediaType: 'image' }
+}
+
+async function uploadCatalogImage(file) {
+  try {
+    return await uploadPromotionMedia(file, '/catalog/upload-signature')
+  } catch (error) {
+    // 503 means the Worker has no Cloudinary keys yet: fall back to KV storage.
+    if (!(error instanceof ApiError) || error.status !== 503) throw error
+    return uploadCatalogImageToWorker(file)
+  }
+}
+
 function pageQuery(page, limit = 100, extra = {}) {
   const query = new URLSearchParams({ page: String(page), limit: String(limit), ...extra })
   return `?${query.toString()}`
 }
 
 async function uploadNotificationImage(file) {
-  const signature = await storefrontRequest('/admin/notifications/upload-signature', {
+  const signature = await request('/notifications/upload-signature', {
     method: 'POST',
     body: { contentType: file.type },
   })
@@ -269,19 +269,13 @@ async function uploadNotificationImage(file) {
 const apiPaths = {
   me: () => '/auth/me',
   dashboard: () => '/dashboard',
-  vendors: (page = 1, limit = 100) => `/vendors${pageQuery(page, limit)}`,
-  vendor: (id) => `/vendors/${encodeURIComponent(id)}`,
-  products: (page = 1, limit = 100) => `/products${pageQuery(page, limit, { status: 'all' })}`,
-  activeProducts: (page = 1, limit = 100) => `/products/active${pageQuery(page, limit, { olderThanDays: '30' })}`,
-  settlements: (page = 1, limit = 100) => `/settlements${pageQuery(page, limit, { status: 'all' })}`,
-  orders: (page = 1, limit = 100, status = 'all', q = '', shipmentStatus = 'all') => `/orders${pageQuery(page, limit, { status, q, shipmentStatus })}`,
-  order: (vendorId, orderId) => `/orders/${encodeURIComponent(vendorId)}/${encodeURIComponent(orderId)}`,
   employees: () => '/employees',
-  storeRequests: (status = 'pending', page = 1, limit = 100) => `/store-requests${pageQuery(page, limit, { status })}`,
   notificationStatus: () => '/notifications/status',
   notificationContacts: (audience = '', page = 1, limit = 50) => `/notifications/contacts${pageQuery(page, limit, audience ? { audience } : {})}`,
   shipmentActivationRequests: (status = 'all', limit = 50) => `/notifications/shipment-requests${pageQuery(1, limit, { status })}`,
   promotions: () => '/promotions',
+  catalogProducts: (page = 1, limit = 50, search = '') => `/catalog/products${pageQuery(page, limit, search ? { search } : {})}`,
+  catalogCategories: () => '/catalog/categories',
 }
 
 const cached = (path) => readAdminApiCache(path)
@@ -290,15 +284,7 @@ export const adminApi = {
   cache: {
     me: () => cached(apiPaths.me()),
     dashboard: () => cached(apiPaths.dashboard()),
-    vendors: (page = 1, limit = 100) => cached(apiPaths.vendors(page, limit)),
-    vendor: (id) => cached(apiPaths.vendor(id)),
-    products: (page = 1, limit = 100) => cached(apiPaths.products(page, limit)),
-    activeProducts: (page = 1, limit = 100) => cached(apiPaths.activeProducts(page, limit)),
-    settlements: (page = 1, limit = 100) => cached(apiPaths.settlements(page, limit)),
-    orders: (page = 1, limit = 100, status = 'all', q = '', shipmentStatus = 'all') => cached(apiPaths.orders(page, limit, status, q, shipmentStatus)),
-    order: (vendorId, orderId) => cached(apiPaths.order(vendorId, orderId)),
     employees: () => cached(apiPaths.employees()),
-    storeRequests: (status = 'pending', page = 1, limit = 100) => cached(apiPaths.storeRequests(status, page, limit)),
     notificationStatus: () => cached(apiPaths.notificationStatus()),
     notificationContacts: (audience = '', page = 1, limit = 50) => cached(apiPaths.notificationContacts(audience, page, limit)),
     shipmentActivationRequests: (status = 'all', limit = 50) => cached(apiPaths.shipmentActivationRequests(status, limit)),
@@ -308,6 +294,7 @@ export const adminApi = {
   googleLogin: (idToken) => request('/auth/google', { method: 'POST', body: { idToken }, auth: false }),
   me: () => request('/auth/me'),
   logout: () => request('/auth/logout', { method: 'POST' }),
+  dashboard: () => request('/dashboard'),
   notificationStatus: () => request('/notifications/status'),
   notificationContacts: (audience = '', page = 1, limit = 50) => request(`/notifications/contacts${pageQuery(page, limit, audience ? { audience } : {})}`),
   shipmentActivationRequests: (status = 'all', limit = 50) => request(`/notifications/shipment-requests${pageQuery(1, limit, { status })}`),
@@ -315,7 +302,8 @@ export const adminApi = {
   uploadNotificationImage,
   promotions: () => request(apiPaths.promotions()),
   uploadPromotionMedia,
-  deletePromotionMedia: (publicId, mediaType) => storefrontRequest('/admin/promotions/delete-media', {
+  uploadCatalogImage,
+  deletePromotionMedia: (publicId, mediaType) => request('/promotions/delete-media', {
     method: 'POST',
     body: { publicId, mediaType },
   }),
@@ -323,76 +311,15 @@ export const adminApi = {
   updatePromotion: (id, promotion) => request(`/promotions/${encodeURIComponent(id)}`, { method: 'PATCH', body: promotion }),
   deletePromotion: (id) => request(`/promotions/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   employees: () => request('/employees'),
-  storeRequests: (status = 'pending', page = 1, limit = 100) => request(`/store-requests${pageQuery(page, limit, { status })}`),
-  storeRequestDocument: async (id, documentType) => {
-    const scope = getAdminCacheScope()
-    try {
-      const response = await fetch(`${API_BASE}/store-requests/${encodeURIComponent(id)}/documents/${encodeURIComponent(documentType)}`, {
-        headers: { Accept: 'application/octet-stream', Authorization: `Bearer ${getSessionToken()}` },
-      })
-      if (!response.ok) {
-        const payload = await response.json().catch(() => null)
-        throw new ApiError(apiMessage(payload, response.status), response.status)
-      }
-      const blob = await response.blob()
-      await cacheAdminDocument(scope, id, documentType, blob)
-      return blob
-    } catch (error) {
-      if (error instanceof ApiError) throw error
-      const offlineCopy = await readCachedAdminDocument(scope, id, documentType)
-      if (offlineCopy) return offlineCopy
-      throw new ApiError('تعذر الاتصال بخادم الإدارة أو تحميل المستند المحفوظ.')
-    }
-  },
-  approveStoreRequest: (id) => request(`/store-requests/${encodeURIComponent(id)}/approve`, { method: 'POST', body: {} }),
-  rejectStoreRequest: (id, adminNote = '') => request(`/store-requests/${encodeURIComponent(id)}/reject`, { method: 'POST', body: { adminNote } }),
   createEmployee: (employee) => request('/employees', { method: 'POST', body: employee }),
-  updateEmployeeStatus: (id, isActive) => request(`/employees/${encodeURIComponent(id)}/status`, {
-    method: 'PATCH', body: { isActive },
-  }),
-  dashboard: () => request('/dashboard'),
-  orders: (page = 1, limit = 100, status = 'all', q = '', shipmentStatus = 'all') => request(`/orders${pageQuery(page, limit, { status, q, shipmentStatus })}`),
-  order: (vendorId, orderId) => request(`/orders/${encodeURIComponent(vendorId)}/${encodeURIComponent(orderId)}`),
-  updateOrder: (vendorId, orderId, update) => request(
-    `/orders/${encodeURIComponent(vendorId)}/${encodeURIComponent(orderId)}`,
-    { method: 'PATCH', body: update },
-  ),
-  vendors: (page = 1, limit = 100) => request(`/vendors${pageQuery(page, limit)}`),
-  vendor: (id) => request(`/vendors/${encodeURIComponent(id)}`),
-  updateVendorGovernorate: (vendorId, governorate) => request(
-    `/vendors/${encodeURIComponent(vendorId)}/governorate`,
-    { method: 'PATCH', body: { governorate } },
-  ),
-  products: (page = 1, limit = 100) => request(`/products${pageQuery(page, limit, { status: 'all' })}`),
-  activeProducts: (page = 1, limit = 100) => request(`/products/active${pageQuery(page, limit, { olderThanDays: '30' })}`),
-  updateProduct: (vendorId, productId, updates) => request(
-    `/products/${encodeURIComponent(vendorId)}/${encodeURIComponent(productId)}`,
-    { method: 'PATCH', body: updates },
-  ),
-  settlements: (page = 1, limit = 100) => request(`/settlements${pageQuery(page, limit, { status: 'all' })}`),
-  reviewProduct: (vendorId, productId, decision, reason) => request(
-    `/products/${encodeURIComponent(vendorId)}/${encodeURIComponent(productId)}/review`,
-    { method: 'PATCH', body: { decision, ...(reason ? { reason } : {}) } },
-  ),
-  resubmitProduct: (vendorId, productId) => request(
-    `/products/${encodeURIComponent(vendorId)}/${encodeURIComponent(productId)}/resubmit`,
-    { method: 'PATCH', body: {} },
-  ),
-  updateVendorStatus: (vendorId, status) => request(
-    `/vendors/${encodeURIComponent(vendorId)}/status`,
-    { method: 'PATCH', body: { status } },
-  ),
-  updateCommission: (vendorId, type, value) => request(
-    `/vendors/${encodeURIComponent(vendorId)}/commission`,
-    { method: 'PATCH', body: { type, value } },
-  ),
-  createSettlement: (settlement) => request('/settlements', { method: 'POST', body: settlement }),
-  keepProduct: (vendorId, productId) => request(
-    `/products/${encodeURIComponent(vendorId)}/${encodeURIComponent(productId)}/keep`,
-    { method: 'PATCH', body: {} },
-  ),
-  archiveProduct: (vendorId, productId) => request(
-    `/products/${encodeURIComponent(vendorId)}/${encodeURIComponent(productId)}`,
-    { method: 'DELETE' },
-  ),
+  updateEmployeeStatus: (id, isActive) => request(`/employees/${encodeURIComponent(id)}/status`, { method: 'PATCH', body: { isActive } }),
+  updateEmployeeGovernorates: (id, governorates) => request(`/employees/${encodeURIComponent(id)}/governorates`, { method: 'PATCH', body: { governorates } }),
+  catalogProducts: (page = 1, limit = 50, search = '') => request(apiPaths.catalogProducts(page, limit, search)),
+  createCatalogProduct: (product) => request('/catalog/products', { method: 'POST', body: product }),
+  updateCatalogProduct: (id, product) => request(`/catalog/products/${encodeURIComponent(id)}`, { method: 'PATCH', body: product }),
+  deleteCatalogProduct: (id) => request(`/catalog/products/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  catalogCategories: () => request(apiPaths.catalogCategories()),
+  createCatalogCategory: (category) => request('/catalog/categories', { method: 'POST', body: category }),
+  updateCatalogCategory: (id, category) => request(`/catalog/categories/${encodeURIComponent(id)}`, { method: 'PATCH', body: category }),
+  deleteCatalogCategory: (id) => request(`/catalog/categories/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 }

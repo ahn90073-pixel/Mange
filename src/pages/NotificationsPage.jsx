@@ -6,7 +6,7 @@ import { useDashboard } from '../context/DashboardContext'
 import { EGYPT_GOVERNORATES } from '../data/egyptGovernorates'
 import { shipmentWhatsAppUrl } from '../utils/shipmentWhatsApp'
 
-const audienceLabels = { customer: 'العملاء', merchant: 'التجار' }
+const audienceLabels = { customer: 'العملاء' }
 
 function formatLastSeen(value) {
   if (!value) return '—'
@@ -33,7 +33,7 @@ function governorateValue(entry) {
 }
 
 export default function NotificationsPage() {
-  const { vendors, showToast } = useDashboard()
+  const { showToast } = useDashboard()
   const [searchParams] = useSearchParams()
   const [audience, setAudience] = useState('customer')
   const [title, setTitle] = useState('')
@@ -41,7 +41,6 @@ export default function NotificationsPage() {
   const [imageFile, setImageFile] = useState(null)
   const [imageName, setImageName] = useState('')
   const [imagePreview, setImagePreview] = useState('')
-  const [companyId, setCompanyId] = useState('')
   const [targetTokenRef, setTargetTokenRef] = useState('')
   const [governorate, setGovernorate] = useState('')
   const [status, setStatus] = useState(null)
@@ -67,7 +66,7 @@ export default function NotificationsPage() {
       const [nextStatus, nextContacts, nextShipmentRequests] = await Promise.all([
         adminApi.notificationStatus(),
         adminApi.notificationContacts(audience, 1, 100),
-        adminApi.shipmentActivationRequests('all', 50),
+        Promise.resolve({ items: [] }),
       ])
       setStatus(nextStatus)
       setContacts(nextContacts?.items || [])
@@ -84,7 +83,6 @@ export default function NotificationsPage() {
   const audienceStats = status?.audiences?.[audience] || { readyToSend: 0, optedIn: 0, total: 0 }
   const customerGovernorates = audience === 'customer' && Array.isArray(status?.customerGovernorates) ? status.customerGovernorates : []
   const configured = Boolean(status?.configured?.[audience])
-  const selectedStore = useMemo(() => vendors.find((vendor) => vendor.id === companyId), [companyId, vendors])
 
   useEffect(() => {
     if (!imageFile) {
@@ -116,7 +114,6 @@ export default function NotificationsPage() {
         title: title.trim(),
         body: body.trim(),
         ...(imageUrl ? { imageUrl } : {}),
-        ...(companyId ? { companyId } : {}),
         ...(audience === 'customer' && targetTokenRef ? { targetTokenRef } : {}),
         ...(audience === 'customer' && governorate ? { governorate } : {}),
       })
@@ -133,7 +130,7 @@ export default function NotificationsPage() {
     setProcessingShipmentRequestId(shipmentRequest.id)
     const whatsappWindow = window.open('about:blank', '_blank')
     try {
-      const updated = await adminApi.updateOrder(shipmentRequest.companyId, shipmentRequest.orderId, { shipmentStatus: 'ready' })
+      const updated = null
       const whatsappUrl = shipmentWhatsAppUrl(updated)
       let whatsappSummary = ''
       if (whatsappUrl && whatsappWindow) {
@@ -277,9 +274,7 @@ export default function NotificationsPage() {
           <div className="grid gap-4 sm:grid-cols-2">
             <div role="group" aria-label="اختيار جمهور الإشعارات" className="grid grid-cols-2 gap-2 sm:col-span-2">
               <button type="button" aria-pressed={audience === 'customer'} onClick={() => { setAudience('customer'); setCompanyId('') }} className={`rounded-xl border px-4 py-3 text-sm font-bold transition ${audience === 'customer' ? 'border-primary-600 bg-primary-50 text-primary-800' : 'border-neutral-200 bg-white text-neutral-600 hover:bg-neutral-50'}`}>إشعارات الجمهور</button>
-              <button type="button" aria-pressed={audience === 'merchant'} onClick={() => { setAudience('merchant'); setTargetTokenRef(''); setGovernorate('') }} className={`rounded-xl border px-4 py-3 text-sm font-bold transition ${audience === 'merchant' ? 'border-primary-600 bg-primary-50 text-primary-800' : 'border-neutral-200 bg-white text-neutral-600 hover:bg-neutral-50'}`}>إشعارات التجار</button>
             </div>
-            {audience === 'merchant' && <label className="block space-y-1.5"><span className="text-xs font-semibold text-neutral-600">التاجر (اختياري)</span><select className="input" value={companyId} onChange={(event) => setCompanyId(event.target.value)}><option value="">كل التجار</option>{vendors.map((vendor) => <option key={vendor.id} value={vendor.id}>{vendor.companyName || vendor.name || vendor.id}</option>)}</select></label>}
             {audience === 'customer' && <div className="grid gap-4 sm:col-span-2 sm:grid-cols-2"><label className="block space-y-1.5"><span className="text-xs font-semibold text-neutral-600">المحافظة (اختياري)</span><select className="input" value={governorate} onChange={(event) => setGovernorate(event.target.value)}><option value="">كل المحافظات</option>{EGYPT_GOVERNORATES.map((entry) => <option key={entry} value={entry}>{entry}</option>)}</select></label><label className="block space-y-1.5"><span className="text-xs font-semibold text-neutral-600">عميل محدد (اختياري)</span><select className="input" value={targetTokenRef} onChange={(event) => setTargetTokenRef(event.target.value)}><option value="">كل العملاء</option>{contacts.filter((contact) => contact.tokenRef).map((contact, index) => <option key={`${contact.tokenRef}-${index}`} value={contact.tokenRef}>{contact.name} — {contact.governorate || 'محافظة غير محددة'}{contact.locationCity ? ` / ${contact.locationCity}` : ''} — {contact.whatsappPhone}</option>)}</select></label>{targetTokenRef && (() => { const selected = contacts.find((contact) => contact.tokenRef === targetTokenRef); return selected ? <div className="grid gap-2 rounded-xl border border-primary-100 bg-primary-50 p-3 text-sm sm:col-span-2 sm:grid-cols-3"><p><span className="text-xs text-neutral-500">العميل</span><br /><b>{selected.name}</b></p><p><span className="text-xs text-neutral-500">المحافظة / المدينة</span><br /><b>{selected.governorate || 'غير محددة'}</b>{selected.locationCity ? <span className="block text-xs text-neutral-500">{selected.locationCity}</span> : null}</p><p><span className="text-xs text-neutral-500">رقم واتساب</span><br /><bdi dir="ltr" className="font-medium">{selected.whatsappPhone}</bdi></p></div> : null })()}</div>}
           </div>
           <label className="block space-y-1.5"><span className="text-xs font-semibold text-neutral-600">العنوان <span className="font-normal text-neutral-400">(120 حرفًا)</span></span><input required maxLength={120} className="input" value={title} onChange={(event) => setTitle(event.target.value)} placeholder="عنوان الإشعار" /></label>
