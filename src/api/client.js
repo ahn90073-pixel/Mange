@@ -176,6 +176,40 @@ async function uploadPromotionMedia(file, signaturePath = '/promotions/upload-si
   }
 }
 
+function readFileAsDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result || ''))
+    reader.onerror = () => reject(new ApiError('تعذر قراءة ملف الصورة.'))
+    reader.readAsDataURL(file)
+  })
+}
+
+// Temporary path while the store's Cloudinary keys are missing: the Worker
+// stores the image in KV and hands back a public URL.
+async function uploadCatalogImageToWorker(file) {
+  if (!file || !/^image\/(jpeg|png|webp)$/.test(file.type || '')) {
+    throw new ApiError('اختر صورة بصيغة JPG أو PNG أو WebP.')
+  }
+  if (file.size > 5 * 1024 * 1024) {
+    throw new ApiError('حجم الصورة يجب أن يكون أقل من 5 ميجابايت.')
+  }
+  const dataUrl = await readFileAsDataUrl(file)
+  const result = await request('/catalog/upload-image', { method: 'POST', body: { dataUrl, name: file.name } })
+  if (!result?.url) throw new ApiError('استجابة رفع الصورة غير مكتملة.')
+  return { mediaUrl: result.url, mediaKey: result.publicId || result.url, mediaType: 'image' }
+}
+
+async function uploadCatalogImage(file) {
+  try {
+    return await uploadPromotionMedia(file, '/catalog/upload-signature')
+  } catch (error) {
+    // 503 means the Worker has no Cloudinary keys yet: fall back to KV storage.
+    if (!(error instanceof ApiError) || error.status !== 503) throw error
+    return uploadCatalogImageToWorker(file)
+  }
+}
+
 function pageQuery(page, limit = 100, extra = {}) {
   const query = new URLSearchParams({ page: String(page), limit: String(limit), ...extra })
   return `?${query.toString()}`
@@ -268,7 +302,7 @@ export const adminApi = {
   uploadNotificationImage,
   promotions: () => request(apiPaths.promotions()),
   uploadPromotionMedia,
-  uploadCatalogImage: (file) => uploadPromotionMedia(file, '/catalog/upload-signature'),
+  uploadCatalogImage,
   deletePromotionMedia: (publicId, mediaType) => request('/promotions/delete-media', {
     method: 'POST',
     body: { publicId, mediaType },
