@@ -12,6 +12,7 @@ import EmployeesPage from './pages/EmployeesPage'
 import DashboardPage from './pages/DashboardPage'
 import NotificationsPage from './pages/NotificationsPage'
 import PromotionsPage from './pages/PromotionsPage'
+import CatalogPage from './pages/CatalogPage'
 import Toast from './components/ui/Toast'
 import { exitAndroidApp, registerAndroidBackButton } from './utils/androidBackButton'
 
@@ -92,6 +93,7 @@ function AppRoutes({ user, onLogout }) {
         <Routes>
           <Route path="/" element={<DashboardPage />} />
           <Route path="/notifications" element={user.role === 'super_admin' ? <NotificationsPage /> : <Navigate to="/" replace />} />
+          <Route path="/catalog" element={user.role === 'super_admin' ? <CatalogPage /> : <Navigate to="/" replace />} />
           <Route path="/promotions" element={user.role === 'super_admin' ? <PromotionsPage /> : <Navigate to="/" replace />} />
           <Route path="/employees" element={user.role === 'super_admin' ? <EmployeesPage /> : <Navigate to="/" replace />} />
           <Route path="*" element={<Navigate to="/" replace />} />

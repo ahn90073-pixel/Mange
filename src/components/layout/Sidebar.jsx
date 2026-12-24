@@ -1,14 +1,7 @@
 import { NavLink } from 'react-router-dom'
 import {
   LayoutDashboard,
-  Store,
-  PackageCheck,
-  PackageX,
-  Percent,
-  Receipt,
-  ShoppingBag,
   Users,
-  ClipboardCheck,
   BellRing,
   Megaphone,
   Package,
@@ -19,6 +12,7 @@ const navItems = [
   { to: '/', label: 'لوحة المعلومات', icon: LayoutDashboard, end: true, superAdminOnly: true },
   { to: '/employees', label: 'إدارة الموظفين', icon: Users, superAdminOnly: true },
   { to: '/notifications', label: 'مركز الإشعارات', icon: BellRing, superAdminOnly: true },
+  { to: '/catalog', label: 'المنتجات والتصنيفات', icon: Package, superAdminOnly: true },
   { to: '/promotions', label: 'البنرات الترويجية', icon: Megaphone, superAdminOnly: true },
 ]
 

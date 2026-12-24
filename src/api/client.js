@@ -240,6 +240,8 @@ const apiPaths = {
   notificationContacts: (audience = '', page = 1, limit = 50) => `/notifications/contacts${pageQuery(page, limit, audience ? { audience } : {})}`,
   shipmentActivationRequests: (status = 'all', limit = 50) => `/notifications/shipment-requests${pageQuery(1, limit, { status })}`,
   promotions: () => '/promotions',
+  catalogProducts: (page = 1, limit = 50, search = '') => `/catalog/products${pageQuery(page, limit, search ? { search } : {})}`,
+  catalogCategories: () => '/catalog/categories',
 }
 
 const cached = (path) => readAdminApiCache(path)
@@ -277,4 +279,12 @@ export const adminApi = {
   createEmployee: (employee) => request('/employees', { method: 'POST', body: employee }),
   updateEmployeeStatus: (id, isActive) => request(`/employees/${encodeURIComponent(id)}/status`, { method: 'PATCH', body: { isActive } }),
   updateEmployeeGovernorates: (id, governorates) => request(`/employees/${encodeURIComponent(id)}/governorates`, { method: 'PATCH', body: { governorates } }),
+  catalogProducts: (page = 1, limit = 50, search = '') => request(apiPaths.catalogProducts(page, limit, search)),
+  createCatalogProduct: (product) => request('/catalog/products', { method: 'POST', body: product }),
+  updateCatalogProduct: (id, product) => request(`/catalog/products/${encodeURIComponent(id)}`, { method: 'PATCH', body: product }),
+  deleteCatalogProduct: (id) => request(`/catalog/products/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  catalogCategories: () => request(apiPaths.catalogCategories()),
+  createCatalogCategory: (category) => request('/catalog/categories', { method: 'POST', body: category }),
+  updateCatalogCategory: (id, category) => request(`/catalog/categories/${encodeURIComponent(id)}`, { method: 'PATCH', body: category }),
+  deleteCatalogCategory: (id) => request(`/catalog/categories/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 }
