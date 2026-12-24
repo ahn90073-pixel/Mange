@@ -17,14 +17,6 @@ import {
 
 const navItems = [
   { to: '/', label: 'لوحة المعلومات', icon: LayoutDashboard, end: true, superAdminOnly: true },
-  { to: '/product-dashboard', label: 'لوحة المنتجات', icon: Package, employeeAllowed: true, employeeOnly: true },
-  { to: '/vendors', label: 'إدارة التجار', icon: Store, superAdminOnly: true },
-  { to: '/store-requests', label: 'طلبات إنشاء متجر', icon: ClipboardCheck, superAdminOnly: true },
-  { to: '/orders', label: 'طلبات المتجر', icon: ShoppingBag, employeeAllowed: true },
-  { to: '/pending-products', label: 'مراجعة المنتجات', icon: PackageCheck, employeeAllowed: true },
-  { to: '/active-products', label: 'منتجات قديمة', icon: PackageX, employeeAllowed: true },
-  { to: '/commissions', label: 'إدارة العمولات', icon: Percent, superAdminOnly: true },
-  { to: '/settlements', label: 'السدادات المالية', icon: Receipt, superAdminOnly: true },
   { to: '/employees', label: 'إدارة الموظفين', icon: Users, superAdminOnly: true },
   { to: '/notifications', label: 'مركز الإشعارات', icon: BellRing, superAdminOnly: true },
   { to: '/promotions', label: 'البنرات الترويجية', icon: Megaphone, superAdminOnly: true },
