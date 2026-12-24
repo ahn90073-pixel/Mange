@@ -120,8 +120,8 @@ async function request(path, { method = 'GET', body, auth = true } = {}) {
   }
 }
 
-async function uploadPromotionMedia(file) {
-  const signature = await request('/promotions/upload-signature', {
+async function uploadPromotionMedia(file, signaturePath = '/promotions/upload-signature') {
+  const signature = await request(signaturePath, {
     method: 'POST',
     body: { contentType: file.type },
   })
@@ -268,6 +268,7 @@ export const adminApi = {
   uploadNotificationImage,
   promotions: () => request(apiPaths.promotions()),
   uploadPromotionMedia,
+  uploadCatalogImage: (file) => uploadPromotionMedia(file, '/catalog/upload-signature'),
   deletePromotionMedia: (publicId, mediaType) => request('/promotions/delete-media', {
     method: 'POST',
     body: { publicId, mediaType },

@@ -129,7 +129,7 @@ export default function CatalogPage() {
     if (!file) return
     setUploading(true)
     try {
-      const result = await adminApi.uploadPromotionMedia(file)
+      const result = await adminApi.uploadCatalogImage(file)
       setForm((current) => (current ? { ...current, imageUrl: result.mediaUrl } : current))
       showToast('success', 'تم رفع الصورة')
     } catch (error) {
