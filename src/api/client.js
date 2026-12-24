@@ -4,7 +4,6 @@ import { cacheAdminDocument, readCachedAdminDocument } from '../lib/adminDocumen
 
 const DEFAULT_API_BASE = 'https://mangerbackend.ahn90073.workers.dev/api/admin'
 const API_BASE = (import.meta.env.VITE_ADMIN_API_BASE_URL || DEFAULT_API_BASE).replace(/\/+$/, '')
-const STOREFRONT_API_BASE = 'https://tagerbackend.ahn90073.workers.dev/api/storefront'
 const TOKEN_KEY = 'mange-admin-session-token'
 
 const localizedErrors = {
@@ -121,41 +120,8 @@ async function request(path, { method = 'GET', body, auth = true } = {}) {
   }
 }
 
-async function storefrontRequest(path, { method = 'GET', body } = {}) {
-  const controller = new AbortController()
-  const timeout = window.setTimeout(() => controller.abort(), 25000)
-  const headers = { Accept: 'application/json' }
-  if (body !== undefined) headers['Content-Type'] = 'application/json'
-  const token = getSessionToken()
-  if (token) headers.Authorization = `Bearer ${token}`
-
-  try {
-    const response = await fetch(`${STOREFRONT_API_BASE}${path}`, {
-      method,
-      headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
-      signal: controller.signal,
-    })
-    const payload = await response.json().catch(() => null)
-    if (!response.ok || payload?.success === false) {
-      if (response.status === 401 && token) {
-        setSessionToken('')
-        window.dispatchEvent(new Event('mange:auth-expired'))
-      }
-      throw new ApiError(apiMessage(payload, response.status), response.status)
-    }
-    return payload?.data ?? payload
-  } catch (error) {
-    if (error instanceof ApiError) throw error
-    if (error?.name === 'AbortError') throw new ApiError('انتهت مهلة الاتصال بخادم الوسائط. حاول مرة أخرى.')
-    throw new ApiError('تعذر الاتصال بخادم الوسائط. تحقق من الإنترنت وإعدادات CORS.')
-  } finally {
-    window.clearTimeout(timeout)
-  }
-}
-
 async function uploadPromotionMedia(file) {
-  const signature = await storefrontRequest('/admin/promotions/upload-signature', {
+  const signature = await request('/promotions/upload-signature', {
     method: 'POST',
     body: { contentType: file.type },
   })
@@ -216,7 +182,7 @@ function pageQuery(page, limit = 100, extra = {}) {
 }
 
 async function uploadNotificationImage(file) {
-  const signature = await storefrontRequest('/admin/notifications/upload-signature', {
+  const signature = await request('/notifications/upload-signature', {
     method: 'POST',
     body: { contentType: file.type },
   })
@@ -315,7 +281,7 @@ export const adminApi = {
   uploadNotificationImage,
   promotions: () => request(apiPaths.promotions()),
   uploadPromotionMedia,
-  deletePromotionMedia: (publicId, mediaType) => storefrontRequest('/admin/promotions/delete-media', {
+  deletePromotionMedia: (publicId, mediaType) => request('/promotions/delete-media', {
     method: 'POST',
     body: { publicId, mediaType },
   }),
